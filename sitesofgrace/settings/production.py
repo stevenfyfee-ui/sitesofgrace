@@ -65,6 +65,22 @@ CSRF_TRUSTED_ORIGINS = [
 
 WAGTAILADMIN_BASE_URL = os.environ.get("WAGTAILADMIN_BASE_URL", "")
 
+# allauth builds email links from the request, whose scheme comes from
+# X-Forwarded-Proto; this makes them https even without a request (emails
+# sent from a management command use the Sites framework's domain instead).
+ACCOUNT_DEFAULT_HTTP_PROTOCOL = "https"
+
+# Origin lock (core/origin.py): with it on, refuse to start without a real
+# secret. A failed start fails the deploy's health check and App Platform
+# keeps the previous deployment serving, instead of either locking everyone
+# out or silently letting everyone in.
+_lock_secrets = [s.strip() for s in ORIGIN_LOCK_SECRET.split(",") if s.strip()]  # noqa: F405
+if ORIGIN_LOCK == "on" and not _RUNNING_COLLECTSTATIC and (  # noqa: F405
+        not _lock_secrets or any(len(s) < 32 for s in _lock_secrets)):
+    raise ImproperlyConfigured(
+        "ORIGIN_LOCK is on but ORIGIN_LOCK_SECRET is missing or shorter than 32 characters."
+    )
+
 # A test-mode Stripe key in production is a mistake worth noticing, not a
 # crash: the Support page would take test cards and no real payments. The
 # key itself is never logged.
