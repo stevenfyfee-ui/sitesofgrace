@@ -260,9 +260,20 @@ class RobotsTxtViewTests(SimpleTestCase):
     @override_settings(SITE_NOINDEX=False)
     def test_noindex_false_allows_and_points_at_sitemap(self):
         response = robots_txt(self.factory.get("/robots.txt"))
-        self.assertIn(b"Allow: /", response.content)
+        self.assertIn(b"Allow: /\n", response.content)
         self.assertIn(b"Sitemap:", response.content)
-        self.assertNotIn(b"Disallow:", response.content)
+        # Some paths are disallowed, but never the whole site.
+        self.assertNotIn(b"Disallow: /\n", response.content)
+
+    @override_settings(SITE_NOINDEX=False)
+    def test_expensive_paths_disallowed_but_plain_planner_allowed(self):
+        lines = robots_txt(self.factory.get("/robots.txt")).content.decode().splitlines()
+        for line in ("Allow: /plan/$", "Disallow: /plan/", "Disallow: /search/", "Disallow: /go/"):
+            self.assertIn(line, lines)
+        content = "\n".join(lines)
+        # Content pages and the map's pin data stay crawlable.
+        self.assertNotIn(".json", content)
+        self.assertNotIn("Disallow: /pilgrims/", content)
 
     @override_settings(SITE_NOINDEX=False, ALLOWED_HOSTS=["*"])
     def test_sitemap_line_uses_the_wagtail_site_not_the_request_host(self):

@@ -64,7 +64,13 @@ class RenderTests(PageTestCase):
         self.assertIn('<link rel="canonical" href="http://localhost/plan/">', html)
 
     def test_garbage_is_dropped_never_500(self):
-        html = self.html("/plan/?t=%3Cscript%3E.2,assisi.99,rome-vatican-city.2&d=2027-13-40&p=abc&l=x&pace=9")
+        # core/planner_guard.py first redirects to the URL with the invalid
+        # values dropped (no render); that URL then renders normally.
+        garbage = "/plan/?t=%3Cscript%3E.2,assisi.99,rome-vatican-city.2&d=2027-13-40&p=abc&l=x&pace=9"
+        redirect = self.client.get(garbage)
+        self.assertEqual(redirect.status_code, 302)
+        self.assertEqual(redirect["Location"], "/plan/?t=rome-vatican-city.2")
+        html = self.html(redirect["Location"])
         self.assertIn("Rome / Vatican City", html)
         self.assertNotIn("<script>.2", html)
         self.assertIn("Estimated budget · 2 travelers", html)

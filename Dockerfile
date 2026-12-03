@@ -72,8 +72,9 @@ RUN python manage.py collectstatic --noinput
 # here, so they don't race a scaled-out set of these containers starting
 # concurrently.
 #
-# The access log format is gunicorn's default minus anything that can carry
-# a query string: the path without its query (%(U)s, not the full request
-# line %(r)s) and no Referer (%(f)s). Query strings can hold a Stripe
-# Checkout session id or a search term; client IPs (%(h)s) stay.
-CMD ["gunicorn", "sitesofgrace.wsgi:application", "--bind", "0.0.0.0:8080", "--workers", "2", "--threads", "2", "--timeout", "60", "--access-logfile", "-", "--access-logformat", "%(h)s %(l)s %(u)s %(t)s \"%(m)s %(U)s %(H)s\" %(s)s %(b)s \"%(a)s\"", "--error-logfile", "-"]
+# Workers, threads, timeouts and the access log format are in
+# gunicorn.conf.py, each overridable by an env var on the web component.
+# The access log shows query strings only under /plan/ (trip/saved and any
+# Stripe session id redacted) and only their length elsewhere: query
+# strings can hold a Stripe Checkout session id or a search term.
+CMD ["gunicorn", "-c", "gunicorn.conf.py", "sitesofgrace.wsgi:application"]

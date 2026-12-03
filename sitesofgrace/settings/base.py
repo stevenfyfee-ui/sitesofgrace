@@ -89,6 +89,10 @@ MIDDLEWARE = [
     # (see its own MIDDLEWARE comment) so the health probe itself is
     # untouched; nothing else needs to run before it.
     "core.middleware.NoindexMiddleware",
+    # Before sessions, auth and every view: redirects junk /plan/ query
+    # strings, rate-limits /plan/ and /search/, caps concurrent planner
+    # renders (core/planner_guard.py). Never renders a template.
+    "core.planner_guard.PlannerGuardMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -233,6 +237,45 @@ TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "")
 # an X-Forwarded-For header at all, so _client_ip falls straight back to
 # REMOTE_ADDR regardless of this value.
 TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "1"))
+
+# The header App Platform's edge sets to the connecting client's address,
+# as Django's META key. core.client_ip reads it before X-Forwarded-For.
+# Set the env var to "" to stop trusting it without a deploy of new code.
+CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "HTTP_DO_CONNECTING_IP")
+
+# --- Caches ------------------------------------------------------------------
+# "default" stays per-process LocMemCache: Wagtail reads site root paths from
+# it on every page.url, too often to pay a database round trip each time.
+# "ratelimit" is a DatabaseCache on the main Postgres so every gunicorn worker
+# (and instance) shares one count (core/ratelimit.py). Its table is created by
+# core's migration 0005, so the PRE_DEPLOY migrate job makes it before the
+# web service starts. Culling: once there are more than MAX_ENTRIES rows,
+# expired rows go first, then 1/CULL_FREQUENCY of the rest.
+CACHES = {
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "ratelimit": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "sog_cache",
+        "TIMEOUT": 300,
+        "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
+    },
+}
+RATELIMIT_CACHE_ALIAS = "ratelimit"
+
+# --- Load protection for expensive public views (core/planner_guard.py) -------
+# Per client IP, per PLANNER_RATE_WINDOW_SECONDS. A person planning a trip
+# without JavaScript loads /plan/ once per click; with JavaScript the clicks
+# go to /plan/build/ instead (its own limit, planner/api.py).
+PLANNER_PATH = "/plan/"
+SITE_SEARCH_PATH = "/search/"
+PLANNER_RATE_LIMIT = int(os.environ.get("PLANNER_RATE_LIMIT", "20"))
+PLANNER_SEARCH_RATE_LIMIT = int(os.environ.get("PLANNER_SEARCH_RATE_LIMIT", "10"))
+SITE_SEARCH_RATE_LIMIT = int(os.environ.get("SITE_SEARCH_RATE_LIMIT", "30"))
+PLANNER_RATE_WINDOW_SECONDS = int(os.environ.get("PLANNER_RATE_WINDOW_SECONDS", "60"))
+# Planner requests running at once in one gunicorn worker process. Keep it
+# below the thread count (gunicorn.conf.py) so other pages always get a thread.
+PLANNER_MAX_CONCURRENT = int(os.environ.get("PLANNER_MAX_CONCURRENT", "2"))
+PLANNER_BUSY_RETRY_AFTER = int(os.environ.get("PLANNER_BUSY_RETRY_AFTER", "5"))
 
 # --- Support page (Stripe Checkout) -----------------------------------------
 # home.SupportPage sends visitors to Stripe-hosted Checkout; no card data

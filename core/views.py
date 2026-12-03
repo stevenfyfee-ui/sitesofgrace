@@ -31,11 +31,25 @@ def robots_txt(request):
         # crawlers at the canonical https://sitesofgrace.com/sitemap.xml.
         site = Site.find_for_request(request)
         root = site.root_url if site else request.build_absolute_uri("/").rstrip("/")
-        content = (
-            "User-agent: *\nAllow: /\n\n"
-            f"Sitemap: {root}/sitemap.xml\n"
-        )
+        content = "User-agent: *\nAllow: /\n" + ROBOTS_RULES + f"\nSitemap: {root}/sitemap.xml\n"
     return HttpResponse(content, content_type="text/plain")
+
+
+# Expensive or parameterized paths crawlers have no reason to fetch. The
+# planner page itself (exactly /plan/) stays crawlable: for Google and Bing
+# the longer, more specific "Allow: /plan/$" wins over "Disallow: /plan/".
+# Left crawlable on purpose: /pilgrims/ and /accounts/ (they carry
+# X-Robots-Tag: noindex via NoindexMiddleware, and a crawler blocked here
+# never fetches them to see it), and the map's sacred-sites.json and
+# pilgrimage-trails.json (a search engine rendering the map page needs them).
+ROBOTS_RULES = (
+    "Allow: /plan/$\n"
+    "Disallow: /plan/\n"
+    "Disallow: /search/\n"
+    "Disallow: /go/\n"
+    "Disallow: /journey/\n"
+    "Disallow: /passport/\n"
+)
 
 
 @require_POST
