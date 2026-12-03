@@ -88,6 +88,12 @@ MIDDLEWARE = [
     # toggle. production.py prepends HealthCheckMiddleware ahead of this one
     # (see its own MIDDLEWARE comment) so the health probe itself is
     # untouched; nothing else needs to run before it.
+    # Behind our own Cloudflare zone (core/origin.py), both off by default:
+    # refuse requests that didn't come through Cloudflare, then put the
+    # canonical host on requests that arrive with the App Platform hostname,
+    # before anything reads the Host header.
+    "core.origin.OriginLockMiddleware",
+    "core.origin.CanonicalHostMiddleware",
     "core.middleware.NoindexMiddleware",
     # Before sessions, auth and every view: redirects junk /plan/ query
     # strings, rate-limits /plan/ and /search/, caps concurrent planner
@@ -237,6 +243,20 @@ TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "")
 # may add another hop. Dev requests carry no X-Forwarded-For, so this
 # doesn't matter there.
 TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "2"))
+
+# --- Behind our own Cloudflare zone (core/origin.py, docs/ops/cloudflare-cutover.md)
+# CANONICAL_HOST: the host every absolute URL should use, e.g.
+# "sitesofgrace.com"; empty turns the rewrite off. ORIGIN_HOSTS: Host values
+# (comma-separated, no port) that get replaced by it, e.g. the App Platform
+# hostname Cloudflare reaches the app at.
+CANONICAL_HOST = os.environ.get("CANONICAL_HOST", "").strip().lower()
+ORIGIN_HOSTS = tuple(h.strip().lower() for h in os.environ.get("ORIGIN_HOSTS", "").split(",") if h.strip())
+# ORIGIN_LOCK=on: every request (except the health check) must carry
+# ORIGIN_LOCK_HEADER with ORIGIN_LOCK_SECRET, which a Cloudflare Transform
+# Rule adds. Off until the cutover's last step.
+ORIGIN_LOCK = os.environ.get("ORIGIN_LOCK", "off").strip().lower()
+ORIGIN_LOCK_HEADER = os.environ.get("ORIGIN_LOCK_HEADER", "X-Sog-Origin-Auth")
+ORIGIN_LOCK_SECRET = os.environ.get("ORIGIN_LOCK_SECRET", "")
 
 # The header App Platform's edge sets to the connecting client's address,
 # as Django's META key. core.client_ip reads it before X-Forwarded-For.

@@ -13,9 +13,12 @@ change needed. Sized for one shared 1 vCPU / 1 GiB instance:
 - max_requests 1000 + jitter 100: workers are recycled now and then so
   slow memory growth can't build up, and not all at the same moment.
 
-Access log: the connecting client's address (do-connecting-ip), the full
-X-Forwarded-For chain and the load balancer's address, then the request
-line. The query string is shown in full only under /plan/ (with trip/saved
+Access log: the connecting client's address (do-connecting-ip), Cloudflare's
+CF-Connecting-IP, the full X-Forwarded-For chain, the Host the request
+arrived with, and the load balancer's address, then the request line. cf=,
+xff= and host= are there for the Cloudflare cutover
+(docs/ops/cloudflare-cutover.md): they show which header carries the
+visitor's address once our own zone is in front. Drop xff= after cutover. The query string is shown in full only under /plan/ (with trip/saved
 values redacted) and as a length elsewhere; see core/access_log.py.
 """
 import os
@@ -46,7 +49,8 @@ max_requests_jitter = _int("GUNICORN_MAX_REQUESTS_JITTER", 100)
 accesslog = "-"
 errorlog = "-"
 access_log_format = (
-    'client=%({do-connecting-ip}i)s xff="%({x-forwarded-for}i)s" lb=%(h)s %(t)s '
+    'client=%({do-connecting-ip}i)s cf=%({cf-connecting-ip}i)s xff="%({x-forwarded-for}i)s" '
+    'host=%({host}i)s lb=%(h)s %(t)s '
     '"%(m)s %(U)s%(Q)s %(H)s" %(s)s %(b)s %(M)sms "%(a)s"'
 )
 
