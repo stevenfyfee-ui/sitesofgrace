@@ -3,6 +3,9 @@
 Both are routes on PlanPage (planner/models.py), exist only while
 SOG_PLANNER_V2 allows them for the request, and are rate-limited per hashed
 IP with core.ratelimit (there's no user to count against when signed out).
+
+Reference data (destinations, costs, settings) comes from this process's
+snapshot, planner/datacache.py, not from fresh queries on every request.
 """
 from django.db.models import Q
 from django.http import JsonResponse
@@ -13,10 +16,10 @@ from core import ratelimit
 from core.v2 import planner_v2_mode
 from planner.geo import haversine_miles, locality_matches
 from planner.itinerary import (
-    DestinationData, build_itinerary, default_nights, itinerary_json, round_half_up,
+    build_itinerary, default_nights, itinerary_json, round_half_up,
 )
-from planner.models import CalculatorDefaults, DestinationCost, PlannerSettings
-from planner.plan_data import load_destinations, load_pricing
+from planner import datacache
+from planner.models import DestinationCost
 from planner.urlstate import parse_state
 
 NEAR_ROUTE_MILES = 150
@@ -25,10 +28,13 @@ SEARCH_MAX_RESULTS = 8
 BUILD_LIMIT, SEARCH_LIMIT, WINDOW_SECONDS = 120, 120, 60
 
 
-def destination_for_site(site):
+def destination_for_site(site, snap=None):
     """A SacredSitePage's planner destination: the explicit associated_sites
     link first, then the site's locality against the destination city (equal,
-    then either containing the other). None if nothing matches."""
+    then either containing the other). None if nothing matches. With a
+    snapshot (planner/datacache.py), answered without queries."""
+    if snap is not None:
+        return snap.destination_for_site(site)
     dc = DestinationCost.objects.filter(associated_sites=site).first()
     if dc:
         return dc
@@ -99,7 +105,7 @@ NUMBER_WORDS = {1: "One", 2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six", 
                 9: "Nine", 10: "Ten", 11: "Eleven", 12: "Twelve"}
 
 
-def journey_destinations(user):
+def journey_destinations(user, snap=None):
     """Destinations of the sites on a signed-in pilgrim's journey, first seen
     first (the old planner's "From your journey" preselect)."""
     if not getattr(user, "is_authenticated", False):
@@ -111,16 +117,16 @@ def journey_destinations(user):
     # which drifts from creation order once rows are removed and space reused.
     visits = SiteVisit.objects.filter(owner=user).select_related("site").order_by("created_at", "pk")
     for visit in visits:
-        dc = destination_for_site(visit.site)
+        dc = destination_for_site(visit.site, snap)
         if dc and dc.slug not in seen:
             seen.add(dc.slug)
             out.append(dc)
     return out
 
 
-def _add_stop(state, slug, max_stops, request, first=False):
+def _add_stop(state, slug, max_stops, snap, first=False):
     """Add a destination with its default nights. Returns a message, or ""."""
-    data = load_destinations([slug], request).get(slug)
+    data = snap.data.get(slug)
     if data is None:
         return ""
     if any(s == slug for s, _ in state.stops):
@@ -148,48 +154,43 @@ def build_plan(request, params, max_stops=None, user=None):
     and, for a signed-in user with an empty plan, preselects the first
     destination on their journey.
     """
-    settings = PlannerSettings.load(request_or_site=request)
-    max_stops = max_stops or settings.max_stops
-    all_dests = list(DestinationCost.objects.all())
-    state = parse_state(params, {d.slug for d in all_dests}, max_stops,
-                        default_party=CalculatorDefaults.load(request_or_site=request).default_party_size)
+    snap = datacache.get(request)
+    max_stops = max_stops or snap.max_stops
+    all_dests = snap.all_dests
+    state = parse_state(params, snap.known_slugs, max_stops, default_party=snap.default_party)
     messages, added_from, unplannable = [], None, None
 
     site_slug = (params.get("site") or "").strip()
     if site_slug:
         site = SacredSitePage.objects.live().filter(slug=site_slug).first()
         if site:
-            dest = destination_for_site(site)
+            dest = destination_for_site(site, snap)
             if dest:
                 added_from = site
                 if not any(s == dest.slug for s, _ in state.stops):
                     if len(state.stops) >= max_stops:
                         state.stops.pop()
-                    _add_stop(state, dest.slug, max_stops, request, first=True)
+                    _add_stop(state, dest.slug, max_stops, snap, first=True)
             else:
                 unplannable = site
 
     add_slug = (params.get("add") or "").strip().lower()
     if add_slug:
-        message = _add_stop(state, add_slug, max_stops, request)
+        message = _add_stop(state, add_slug, max_stops, snap)
         if message:
             messages.append(message)
 
-    journey = journey_destinations(user) if user is not None else []
+    journey = journey_destinations(user, snap) if user is not None else []
     if not state.stops and not site_slug and not add_slug and not params.get("t") and journey:
-        _add_stop(state, journey[0].slug, max_stops, request)
+        _add_stop(state, journey[0].slug, max_stops, snap)
 
-    data = load_destinations([s for s, _ in state.stops], request)
+    data = snap.data
     stops = [(data[slug], n) for slug, n in state.stops if slug in data]
-    pricing = load_pricing(request)
+    pricing = snap.pricing
     itinerary = build_itinerary(stops, state.start_date, state.party, state.tier, state.pace, pricing=pricing)
     near = None
     if len(stops) < max_stops:
-        candidates = [DestinationData(slug=d.slug, city=d.city, region=d.region,
-                                      latitude=None if d.latitude is None else float(d.latitude),
-                                      longitude=None if d.longitude is None else float(d.longitude))
-                      for d in all_dests]
-        near = near_route([d for d, _ in stops], candidates)
+        near = near_route([d for d, _ in stops], [snap.data[d.slug] for d in all_dests])
     return {
         "state": state, "stops": stops, "itinerary": itinerary, "pricing": pricing,
         "near": near, "max_stops": max_stops, "messages": messages,
@@ -222,7 +223,7 @@ def build_json(request):
     return cacheable(JsonResponse(build_with_fragments(request)))
 
 
-def search(q, limit=SEARCH_MAX_RESULTS):
+def search(q, limit=SEARCH_MAX_RESULTS, snap=None):
     """Destinations first, then live sacred sites that add a destination,
     then sites that are "not plannable yet" (no destination)."""
     q = (q or "").strip()
@@ -241,7 +242,7 @@ def search(q, limit=SEARCH_MAX_RESULTS):
                  .order_by("title")[:room * 3])
         found = []
         for site in sites:
-            dest = destination_for_site(site)
+            dest = destination_for_site(site, snap)
             found.append({
                 "kind": "site", "label": site.title,
                 "sub": ", ".join(p for p in (site.locality, site.country) if p),
@@ -256,4 +257,4 @@ def search(q, limit=SEARCH_MAX_RESULTS):
 def search_json(request):
     if rate_limited(request, "planner-search", SEARCH_LIMIT):
         return too_many()
-    return cacheable(JsonResponse({"results": search(request.GET.get("q"))}))
+    return cacheable(JsonResponse({"results": search(request.GET.get("q"), snap=datacache.get(request))}))

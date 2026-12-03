@@ -10,7 +10,7 @@ from django.http import HttpResponse, QueryDict
 from django.test import RequestFactory, SimpleTestCase, TestCase, override_settings
 
 from core import ratelimit
-from core.access_log import query_for_log
+from core.access_log import path_for_log, query_for_log
 from core.client_ip import client_ip
 from core.planner_guard import PlannerGuardMiddleware, canonical_plan_query, encode_query, is_shared_ip
 
@@ -208,6 +208,12 @@ class AccessLogQueryTests(SimpleTestCase):
 
     def test_stripe_session_ids_redacted_under_plan_too(self):
         self.assertEqual(query_for_log("/plan/", "q=cs_test_a1B2c3"), "?q=REDACTED")
+
+    def test_shared_trip_tokens_are_redacted(self):
+        self.assertEqual(path_for_log("/plan/t/Zx8f3kQ_abc-123/"), "/plan/t/REDACTED/")
+        self.assertEqual(path_for_log("/plan/t/Zx8f3kQ"), "/plan/t/REDACTED")
+        for path in ("/plan/", "/plan/trips/12/share/", "/plants/t/x/", "/"):
+            self.assertEqual(path_for_log(path), path)
 
     def test_no_query(self):
         self.assertEqual(query_for_log("/plan/", ""), "")

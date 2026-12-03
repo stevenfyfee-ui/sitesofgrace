@@ -1,9 +1,12 @@
-from django.http import Http404, HttpResponseRedirect, JsonResponse
+from django.conf import settings
+from django.core.cache import cache
+from django.http import Http404, HttpResponse, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET
-from wagtail.models import Page
+from wagtail.models import Page, Site
 
 from catalog.models import LodgingClickDaily, PilgrimageTrailPage, SacredSitePage, SiteLodging
+from core import content_version
 from core.v2 import v2_enabled
 from pilgrims.models import SiteVisit
 
@@ -29,19 +32,23 @@ def go_lodging(request, pk):
     return response
 
 
-def sites_json(request):
-    sites = SacredSitePage.objects.live().exclude(latitude=None).exclude(longitude=None)
+def _pins_key(request):
+    site = Site.find_for_request(request)
+    return f"map-pins:{site.pk if site else ''}:{content_version.current(request)}"
 
-    journey_statuses = {}
-    if request.user.is_authenticated:
-        journey_statuses = dict(
-            SiteVisit.objects.filter(owner=request.user, site__in=sites).values_list(
-                "site_id", "status"
-            )
-        )
 
-    return JsonResponse({
-        "sites": [
+def _public_pins(request):
+    """The map's pins as everyone sees them (journey_status None).
+
+    Built once per content version (core/content_version.py: any page
+    publish or unpublish changes it) and Wagtail Site, then kept in this
+    process's cache for settings.MAP_PINS_CACHE_SECONDS, so a busy moment
+    on the site (or a scraper) can't make the map's pins time out."""
+    key = _pins_key(request) + ":list"
+    pins = cache.get(key)
+    if pins is None:
+        sites = SacredSitePage.objects.live().exclude(latitude=None).exclude(longitude=None)
+        pins = [
             {
                 "id": site.pk,
                 "slug": site.slug,
@@ -53,11 +60,31 @@ def sites_json(request):
                 "longitude": float(site.longitude),
                 "url": site.url,
                 "summary_short": site.summary_short,
-                "journey_status": journey_statuses.get(site.pk),
+                "journey_status": None,
             }
             for site in sites
         ]
-    })
+        cache.set(key, pins, settings.MAP_PINS_CACHE_SECONDS)
+    return pins
+
+
+def sites_json(request):
+    """The interactive map's pins. Signed out: the cached JSON bytes as they
+    are. Signed in: the cached pins plus the pilgrim's journey statuses (one
+    query)."""
+    if not request.user.is_authenticated:
+        key = _pins_key(request) + ":json"
+        body = cache.get(key)
+        if body is None:
+            body = JsonResponse({"sites": _public_pins(request)}).content
+            cache.set(key, body, settings.MAP_PINS_CACHE_SECONDS)
+        return HttpResponse(body, content_type="application/json")
+
+    statuses = dict(
+        SiteVisit.objects.filter(owner=request.user, site__live=True).values_list("site_id", "status")
+    )
+    return JsonResponse({"sites": [dict(pin, journey_status=statuses.get(pin["id"]))
+                                   for pin in _public_pins(request)]})
 
 
 def trails_json(request):

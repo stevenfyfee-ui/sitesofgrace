@@ -251,16 +251,41 @@ CLIENT_IP_HEADER = os.environ.get("CLIENT_IP_HEADER", "HTTP_DO_CONNECTING_IP")
 # core's migration 0005, so the PRE_DEPLOY migrate job makes it before the
 # web service starts. Culling: once there are more than MAX_ENTRIES rows,
 # expired rows go first, then 1/CULL_FREQUENCY of the rest.
+# "shared" (table sog_shared_cache, migration 0006) holds a few long-lived
+# keys every process must agree on, chiefly the content version
+# (core/content_version.py). Its own table, so a flood of rate-limit rows
+# can never cull those keys.
+# "default" also holds the /plan/ chrome cache (core/templatetags/
+# chrome_cache.py); MAX_ENTRIES keeps that bounded per process.
 CACHES = {
-    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "OPTIONS": {"MAX_ENTRIES": 1000},
+    },
     "ratelimit": {
         "BACKEND": "django.core.cache.backends.db.DatabaseCache",
         "LOCATION": "sog_cache",
         "TIMEOUT": 300,
         "OPTIONS": {"MAX_ENTRIES": 10000, "CULL_FREQUENCY": 3},
     },
+    "shared": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "sog_shared_cache",
+        "TIMEOUT": None,
+        "OPTIONS": {"MAX_ENTRIES": 1000},
+    },
 }
 RATELIMIT_CACHE_ALIAS = "ratelimit"
+SHARED_CACHE_ALIAS = "shared"
+# Per-process planner data (planner/datacache.py) is rebuilt when the content
+# version changes, and at least this often regardless.
+PLANNER_DATA_MAX_AGE_SECONDS = int(os.environ.get("PLANNER_DATA_MAX_AGE_SECONDS", "600"))
+# /plan/'s menus and footer links for signed-out visitors, per process
+# (core/templatetags/chrome_cache.py). 0 turns the cache off.
+PLANNER_CHROME_CACHE_SECONDS = int(os.environ.get("PLANNER_CHROME_CACHE_SECONDS", "300"))
+# The map's public pin list (catalog.views.sites_json), per process and per
+# content version, so a publish shows at once; this is only the upper bound.
+MAP_PINS_CACHE_SECONDS = int(os.environ.get("MAP_PINS_CACHE_SECONDS", "600"))
 
 # --- Load protection for expensive public views (core/planner_guard.py) -------
 # Per client IP, per PLANNER_RATE_WINDOW_SECONDS. A person planning a trip
