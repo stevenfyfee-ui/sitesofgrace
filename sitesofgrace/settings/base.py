@@ -301,6 +301,12 @@ PLANNER_RATE_WINDOW_SECONDS = int(os.environ.get("PLANNER_RATE_WINDOW_SECONDS", 
 # below the thread count (gunicorn.conf.py) so other pages always get a thread.
 PLANNER_MAX_CONCURRENT = int(os.environ.get("PLANNER_MAX_CONCURRENT", "2"))
 PLANNER_BUSY_RETRY_AFTER = int(os.environ.get("PLANNER_BUSY_RETRY_AFTER", "5"))
+# JavaScript gate for parameterized /plan/ URLs (core/planner_gate.py). Off
+# unless PLANNER_JS_GATE=on. The cookie lasts PLANNER_GATE_COOKIE_SECONDS,
+# and the no-JavaScript "Continue" button's token PLANNER_GATE_FORM_SECONDS.
+PLANNER_JS_GATE = os.environ.get("PLANNER_JS_GATE", "off").strip().lower()
+PLANNER_GATE_COOKIE_SECONDS = int(os.environ.get("PLANNER_GATE_COOKIE_SECONDS", "86400"))
+PLANNER_GATE_FORM_SECONDS = int(os.environ.get("PLANNER_GATE_FORM_SECONDS", "600"))
 
 # --- Support page (Stripe Checkout) -----------------------------------------
 # home.SupportPage sends visitors to Stripe-hosted Checkout; no card data

@@ -6,7 +6,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}{% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}{% endblock %}{% block title_suffix %} — Sites of Grace{% endblock %}</title>
   <meta name="description" content="{% block meta_description %}{{ page.search_description }}{% endblock %}">{% if request.sog_robots_noindex %}
-  <meta name="robots" content="noindex, nofollow">{% endif %}
+  <meta name="robots" content="noindex, nofollow">{% endif %}{% if request.sog_gate_cookie %}
+  <script>document.cookie = "{{ request.sog_gate_cookie|escapejs }}"; try { sessionStorage.removeItem("sog_pg_tries"); } catch (e) {}</script>{% endif %}
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
