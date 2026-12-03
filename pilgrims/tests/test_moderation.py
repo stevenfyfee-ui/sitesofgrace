@@ -72,13 +72,15 @@ class ClientIpSpoofingTests(_PublicAndPrivateStorageTestCase):
 
         client = Client()
         real_hop = "198.51.100.55"
+        CF_EDGE = "172.71.150.8"
         for i, photo in enumerate(photos):
             client.post(
                 reverse("pilgrims:report_photo", args=[photo.uuid]),
                 {"reason": PhotoReport.REASON_COPYRIGHT},
-                # A different forged leftmost value every request, same
-                # trusted rightmost hop each time.
-                HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, {real_hop}",
+                # A different forged leftmost value every request; the
+                # real client and DO's Cloudflare edge (the two trusted
+                # hops, production's shape) are the same each time.
+                HTTP_X_FORWARDED_FOR=f"10.0.0.{i}, {real_hop}, {CF_EDGE}",
                 REMOTE_ADDR="192.0.2.100",  # the proxy's own address, not the client's
             )
 
@@ -87,7 +89,7 @@ class ClientIpSpoofingTests(_PublicAndPrivateStorageTestCase):
         response = client.post(
             reverse("pilgrims:report_photo", args=[one_more.uuid]),
             {"reason": PhotoReport.REASON_COPYRIGHT},
-            HTTP_X_FORWARDED_FOR=f"10.0.0.99, {real_hop}",
+            HTTP_X_FORWARDED_FOR=f"10.0.0.99, {real_hop}, {CF_EDGE}",
             REMOTE_ADDR="192.0.2.100",
         )
         data = response.json()

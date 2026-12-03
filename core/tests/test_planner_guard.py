@@ -53,17 +53,35 @@ class ClientIpTests(SimpleTestCase):
         return request
 
     def test_do_connecting_ip_first(self):
-        request = self.request(HTTP_DO_CONNECTING_IP="198.51.100.7", HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.1")
+        request = self.request(HTTP_DO_CONNECTING_IP="198.51.100.7",
+                               HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.1, 172.71.150.8")
         self.assertEqual(client_ip(request), "198.51.100.7")
 
     def test_then_xff_counted_from_the_right(self):
-        self.assertEqual(client_ip(self.request(HTTP_X_FORWARDED_FOR="9.9.9.9, 203.0.113.1")), "203.0.113.1")
+        # Production's exact shape (2026-12-02 logs): "<client>,<DO's Cloudflare
+        # edge>". With the default of 2 trusted hops the client is picked,
+        # never the edge.
+        self.assertEqual(client_ip(self.request(HTTP_X_FORWARDED_FOR="164.163.190.56,172.71.150.8")),
+                         "164.163.190.56")
+
+    def test_a_forged_leftmost_xff_entry_is_ignored(self):
+        request = self.request(HTTP_X_FORWARDED_FOR="9.9.9.9, 164.163.190.56,172.71.150.8")
+        self.assertEqual(client_ip(request), "164.163.190.56")
+
+    def test_fewer_hops_than_trusted_falls_back_to_remote_addr(self):
+        # Only the edge's own entry: no client hop to trust.
+        self.assertEqual(client_ip(self.request(HTTP_X_FORWARDED_FOR="172.71.150.8")), "100.127.0.5")
+
+    @override_settings(TRUSTED_PROXY_COUNT=1)
+    def test_count_is_configurable(self):
+        self.assertEqual(client_ip(self.request(HTTP_X_FORWARDED_FOR="164.163.190.56,172.71.150.8")),
+                         "172.71.150.8")
 
     def test_then_remote_addr(self):
         self.assertEqual(client_ip(self.request()), "100.127.0.5")
 
     def test_garbage_header_is_skipped(self):
-        request = self.request(HTTP_DO_CONNECTING_IP="not-an-ip", HTTP_X_FORWARDED_FOR="203.0.113.1")
+        request = self.request(HTTP_DO_CONNECTING_IP="not-an-ip", HTTP_X_FORWARDED_FOR="203.0.113.1, 172.71.150.8")
         self.assertEqual(client_ip(request), "203.0.113.1")
 
     def test_ipv6(self):
@@ -71,7 +89,7 @@ class ClientIpTests(SimpleTestCase):
 
     @override_settings(CLIENT_IP_HEADER="")
     def test_header_can_be_switched_off(self):
-        request = self.request(HTTP_DO_CONNECTING_IP="198.51.100.7", HTTP_X_FORWARDED_FOR="203.0.113.1")
+        request = self.request(HTTP_DO_CONNECTING_IP="198.51.100.7", HTTP_X_FORWARDED_FOR="203.0.113.1, 172.71.150.8")
         self.assertEqual(client_ip(request), "203.0.113.1")
 
 

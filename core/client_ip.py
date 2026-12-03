@@ -7,8 +7,11 @@ visitor. In order:
    App Platform's edge sets to the address that connected to it). Set the
    env var CLIENT_IP_HEADER to "" to stop trusting it without a code change.
 2. X-Forwarded-For, counted settings.TRUSTED_PROXY_COUNT hops from the
-   RIGHT. Never the leftmost entry: a client can send its own
-   X-Forwarded-For, and each proxy appends to it, so the leftmost value is
+   RIGHT. On App Platform the header arrives as "<client>,<DO's Cloudflare
+   edge>" (seen in production 2026-12-02), so the default is 2: the
+   right-most entry is the edge, the one before it the client. Never the
+   leftmost entry as such: a client can send its own X-Forwarded-For, and
+   each proxy appends to it, so anything left of the trusted hops is
    whatever the client chose (a bot could rotate it to dodge a per-IP limit).
 3. REMOTE_ADDR.
 
@@ -38,7 +41,7 @@ def client_ip(request):
         if ip:
             return ip
 
-    trusted_count = getattr(settings, "TRUSTED_PROXY_COUNT", 1)
+    trusted_count = getattr(settings, "TRUSTED_PROXY_COUNT", 2)
     if trusted_count > 0:
         forwarded = meta.get("HTTP_X_FORWARDED_FOR")
         if forwarded:

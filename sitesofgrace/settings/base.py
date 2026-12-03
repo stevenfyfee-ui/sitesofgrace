@@ -227,16 +227,16 @@ SUPPORT_EMAIL = os.environ.get("SUPPORT_EMAIL", "")
 TURNSTILE_SITE_KEY = os.environ.get("TURNSTILE_SITE_KEY", "")
 TURNSTILE_SECRET_KEY = os.environ.get("TURNSTILE_SECRET_KEY", "")
 
-# Number of trusted reverse-proxy hops in front of the app — DigitalOcean
-# App Platform's single edge load balancer, by default. Used by
-# pilgrims.views._client_ip to read the correct entry from X-Forwarded-For:
-# that header is a client-suppliable value that each hop APPENDS to (never
-# replaces), so the only trustworthy entries are the last
-# TRUSTED_PROXY_COUNT of them — never the leftmost, which is whatever the
-# client sent. Safe to leave at 1 in dev: `runserver` requests never carry
-# an X-Forwarded-For header at all, so _client_ip falls straight back to
-# REMOTE_ADDR regardless of this value.
-TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "1"))
+# How many X-Forwarded-For entries, counted from the RIGHT, were written by
+# infrastructure we trust. core.client_ip reads the left-most of those as the
+# client (only when the do-connecting-ip header is missing). On App Platform
+# the header arrives as "<client>,<DO's Cloudflare edge>" (production logs,
+# 2026-12-02), hence 2. The header is client-suppliable and each hop APPENDS
+# to it, so anything further left is whatever the client sent. If our own
+# Cloudflare zone is later put in front, re-check the shape in the logs: it
+# may add another hop. Dev requests carry no X-Forwarded-For, so this
+# doesn't matter there.
+TRUSTED_PROXY_COUNT = int(os.environ.get("TRUSTED_PROXY_COUNT", "2"))
 
 # The header App Platform's edge sets to the connecting client's address,
 # as Django's META key. core.client_ip reads it before X-Forwarded-For.
