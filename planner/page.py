@@ -11,6 +11,7 @@ from urllib.parse import quote
 from django.template.loader import render_to_string
 from django.urls import reverse
 
+from planner import datacache
 from planner.api import NUMBER_WORDS, build_plan, plan_json
 from planner.api import search as run_search
 from planner.booking import affiliate_disclosure_url, booking_links_allowed
@@ -157,7 +158,7 @@ def page_context(request, page):
         "journey": [{"dest": d, "href": base + f"&add={d.slug}"} for d in journey_chips(plan)],
         "search_q": q,
         "search_results": [dict(r, href=(base + f"&add={r['dest']}") if r["dest"] else "")
-                           for r in run_search(q)] if q else [],
+                           for r in run_search(q, snap=datacache.get(request))] if q else [],
         "added_from": plan["added_from"],
         "unplannable": plan["unplannable"],
         "messages": plan["messages"],

@@ -12,6 +12,7 @@ from django.test.utils import CaptureQueriesContext
 
 from .base import PlannerTestCase
 
+CF_EDGE = "172.71.150.8"
 PLAN = "/plan/?t=rome-vatican-city.4,assisi.3&d=2027-05-10&p=2&l=mid&pace=3"
 BOTH = ("off", "on")
 
@@ -25,10 +26,11 @@ class GuardTestCase(PlannerTestCase):
         self.make_plan_page()
 
     def get(self, path, ip="198.51.100.7", **extra):
-        # As App Platform delivers it: the edge's own address in REMOTE_ADDR,
-        # the client in do-connecting-ip and at the right of X-Forwarded-For.
+        # As App Platform delivers it (production logs, 2026-12-02): the load
+        # balancer in REMOTE_ADDR, the client in do-connecting-ip, and
+        # X-Forwarded-For "<client>,<DO's Cloudflare edge>".
         extra.setdefault("HTTP_DO_CONNECTING_IP", ip)
-        extra.setdefault("HTTP_X_FORWARDED_FOR", ip)
+        extra.setdefault("HTTP_X_FORWARDED_FOR", f"{ip},{CF_EDGE}")
         return self.client.get(path, REMOTE_ADDR="100.127.0.5", **extra)
 
 
@@ -73,9 +75,12 @@ class RateLimitTests(GuardTestCase):
     def test_xff_counted_from_the_right_when_do_connecting_ip_is_absent(self):
         # A client rotating a forged leftmost X-Forwarded-For entry is still
         # one client: only the entry App Platform appended counts.
+        # Production's shape is "<client>,<Cloudflare edge>"; a forged entry
+        # lands to the left of the client and is never read.
         for fake in ("1.1.1.1", "2.2.2.2", "3.3.3.3"):
-            self.client.get(PLAN, REMOTE_ADDR="100.127.0.5", HTTP_X_FORWARDED_FOR=f"{fake}, 198.51.100.9")
-        response = self.client.get(PLAN, REMOTE_ADDR="100.127.0.5", HTTP_X_FORWARDED_FOR="4.4.4.4, 198.51.100.9")
+            self.client.get(PLAN, REMOTE_ADDR="100.127.0.5", HTTP_X_FORWARDED_FOR=f"{fake}, 198.51.100.9,{CF_EDGE}")
+        response = self.client.get(PLAN, REMOTE_ADDR="100.127.0.5",
+                                   HTTP_X_FORWARDED_FOR=f"4.4.4.4, 198.51.100.9,{CF_EDGE}")
         self.assertEqual(response.status_code, 429)
 
     @override_settings(PLANNER_RATE_LIMIT=100, PLANNER_SEARCH_RATE_LIMIT=2)

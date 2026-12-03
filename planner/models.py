@@ -394,9 +394,9 @@ class PlanPage(RoutablePageMixin, Page):
             context.update(page_context(request, self))
             return context
         context = super().get_context(request)
-        from planner.models import (
-            CalculatorDefaults, DestinationCost, RegionFlightAssumption,
-        )
+        from planner import datacache
+        from planner.models import CalculatorDefaults
+        snap = datacache.get(request)
         defaults = CalculatorDefaults.load(request_or_site=request)
         destinations = [
             {
@@ -405,7 +405,7 @@ class PlanPage(RoutablePageMixin, Page):
                 "hotel": float(d.hotel_night_usd), "meal": float(d.meal_usd),
                 "transport": float(d.local_transport_day_usd), "taxi": float(d.taxi_typical_usd),
             }
-            for d in DestinationCost.objects.all()
+            for d in snap.all_dests
         ]
 
         selected_id = None
@@ -414,7 +414,7 @@ class PlanPage(RoutablePageMixin, Page):
             from catalog.models import SacredSitePage
             site = SacredSitePage.objects.live().filter(slug=site_slug).first()
             if site:
-                dc = self._match_destination(site)
+                dc = self._match_destination(site, snap)
                 if dc:
                     selected_id = dc.id
 
@@ -423,7 +423,7 @@ class PlanPage(RoutablePageMixin, Page):
             from pilgrims.models import SiteVisit
             seen = set()
             for visit in SiteVisit.objects.filter(owner=request.user).select_related("site"):
-                dc = self._match_destination(visit.site)
+                dc = self._match_destination(visit.site, snap)
                 if dc and dc.id not in seen:
                     seen.add(dc.id)
                     journey_destinations.append({"id": dc.id, "city": dc.city})
@@ -435,10 +435,7 @@ class PlanPage(RoutablePageMixin, Page):
         context["booking_links"] = pricing.booking_links(None)
         context["plan_data"] = {
             "destinations": destinations,
-            "region_flights": {
-                r.region: float(r.avg_roundtrip_usd_from_us)
-                for r in RegionFlightAssumption.objects.all()
-            },
+            "region_flights": {region: float(usd) for region, usd in snap.pricing.region_flights.items()},
             "defaults": {
                 "party": defaults.default_party_size,
                 "nights": defaults.default_nights,
@@ -455,11 +452,11 @@ class PlanPage(RoutablePageMixin, Page):
         }
         return context
 
-    def _match_destination(self, site):
+    def _match_destination(self, site, snap=None):
         """Resolve a SacredSitePage to a DestinationCost: explicit M2M link
         first, then a locality/city name match."""
         from planner.api import destination_for_site
-        return destination_for_site(site)
+        return destination_for_site(site, snap)
 
     # --- Trip Planner v2 routes (JSON responses). Each 404s unless SOG_PLANNER_V2 allows the
     # request (core.v2.planner_v2_enabled). planner/tests/test_routes.py

@@ -220,6 +220,9 @@ class PlannerGuardMiddleware:
                     query = encode_query(pairs)
                     return HttpResponseRedirect(self.plan_path + ("?" + query if query else ""))
             request.sog_robots_noindex = bool(request.META.get("QUERY_STRING"))
+            # base.html's menus and footer links may come from cache on this
+            # page (signed-out visitors only): core/templatetags/chrome_cache.py.
+            request.sog_cache_chrome = request.method in ("GET", "HEAD")
             limited = self._limited(request, "plan-page", settings.PLANNER_RATE_LIMIT)
             if not limited and request.GET.get("q"):
                 limited = self._limited(request, "plan-search", settings.PLANNER_SEARCH_RATE_LIMIT)

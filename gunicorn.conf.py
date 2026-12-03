@@ -26,7 +26,7 @@ from gunicorn.glogging import Logger
 # Import the redaction at boot, from this file's directory (the app root),
 # so a problem shows up when gunicorn starts rather than on the first request.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from core.access_log import query_for_log  # noqa: E402
+from core.access_log import path_for_log, query_for_log  # noqa: E402
 
 
 def _int(name, default):
@@ -52,10 +52,12 @@ access_log_format = (
 
 
 class QueryRedactingLogger(Logger):
-    """Adds the %(Q)s atom: the query string as core/access_log.py allows."""
+    """%(U)s without shared-trip tokens, and the %(Q)s atom: the query
+    string as core/access_log.py allows."""
 
     def atoms(self, resp, req, environ, request_time):
         atoms = super().atoms(resp, req, environ, request_time)
+        atoms["U"] = path_for_log(environ.get("PATH_INFO", ""))
         atoms["Q"] = query_for_log(environ.get("PATH_INFO", ""), environ.get("QUERY_STRING", ""))
         return atoms
 

@@ -1,4 +1,4 @@
-{% load static wagtailcore_tags wagtailimages_tags menu_tags pilgrim_tags support_tags legal_tags %}
+{% load static wagtailcore_tags wagtailimages_tags menu_tags pilgrim_tags support_tags legal_tags chrome_cache %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -35,7 +35,7 @@
 
       <nav class="primary-nav" aria-label="Primary">
         {# Renders the "main" menu managed in Wagtail admin (Settings > Main menu). #}
-        {% main_menu max_levels=2 template="menus/main_menu.html" sub_menu_template="menus/sub_menu.html" %}
+        {% plan_chrome_cache "main-menu" %}{% main_menu max_levels=2 template="menus/main_menu.html" sub_menu_template="menus/sub_menu.html" %}{% end_plan_chrome_cache %}
       </nav>
 
       <div class="header-actions">
@@ -53,7 +53,7 @@
     <div class="mobile-nav" id="mobileNav" hidden>
       {% include "includes/_search_bar.html" with variant="header" id_suffix="-mobile" %}
       {% if request.user.is_authenticated %}{% include "includes/_account_menu.html" with variant="mobile" %}{% endif %}
-      {% main_menu max_levels=2 template="menus/mobile_menu.html" sub_menu_template="menus/mobile_sub_menu.html" %}
+      {% plan_chrome_cache "mobile-menu" %}{% main_menu max_levels=2 template="menus/mobile_menu.html" sub_menu_template="menus/mobile_sub_menu.html" %}{% end_plan_chrome_cache %}
       {% if request.user.is_authenticated %}{% include "includes/_account_menu.html" with variant="mobile-signout" %}{% endif %}
     </div>
   </header>
@@ -84,7 +84,7 @@
         handles. Explore + Legal & Policies stack in the middle column, Learn
         & About + Stay Inspired in the right one (site.css).
       {% endcomment %}
-      <div class="footer-col footer-col--explore">
+      {% plan_chrome_cache "footer-links" %}<div class="footer-col footer-col--explore">
         <h3>Explore</h3>
         {% flat_menu "footer-explore" show_menu_heading=False template="menus/footer_menu.html" %}
       </div>
@@ -116,7 +116,7 @@
             {% for label, url in legal_links %}<li><a href="{{ url }}">{{ label }}</a></li>{% endfor %}
           </ul>
         </div>
-      {% endif %}
+      {% endif %}{% end_plan_chrome_cache %}
 
       <div class="footer-newsletter">
         <h3>Stay Inspired</h3>
