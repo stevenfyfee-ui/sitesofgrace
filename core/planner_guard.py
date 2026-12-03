@@ -24,6 +24,11 @@ renders a template. For each request, cheapest step first:
 4. At most settings.PLANNER_MAX_CONCURRENT planner requests (/plan/ and its
    JSON routes) run at once in this worker process; the next one gets a
    fast 503 with Retry-After instead of queueing for a thread.
+Optional, settings.PLANNER_JS_GATE="on" (off by default): before step 3,
+a parameterized /plan/ URL without the gate cookie gets a JavaScript shell
+instead of a render, and /plan/build/ and /plan/search/ get a 403
+(core/planner_gate.py).
+
 5. A /plan/ response for a URL with a query string carries
    X-Robots-Tag: noindex, nofollow, and request.sog_robots_noindex is set
    so base.html adds the matching <meta name="robots">. Plain /plan/ stays
@@ -41,7 +46,7 @@ from urllib.parse import quote
 from django.conf import settings
 from django.http import HttpResponse, HttpResponseRedirect
 
-from core import ratelimit
+from core import planner_gate, ratelimit
 from core.client_ip import client_ip
 
 logger = logging.getLogger(__name__)
@@ -194,6 +199,8 @@ class PlannerGuardMiddleware:
         self.get_response = get_response
         self.plan_path = getattr(settings, "PLANNER_PATH", "/plan/")
         self.search_path = getattr(settings, "SITE_SEARCH_PATH", "/search/")
+        self.gate_path = self.plan_path + "gate/"
+        self.gated_json_paths = (self.plan_path + "build/", self.plan_path + "search/")
         self.slots = threading.BoundedSemaphore(max(1, int(getattr(settings, "PLANNER_MAX_CONCURRENT", 2))))
         self._last_shared_ip_warning = float("-inf")
         self._warn_lock = threading.Lock()
@@ -207,6 +214,12 @@ class PlannerGuardMiddleware:
         if not path.startswith(self.plan_path):
             return self.get_response(request)
 
+        gate_on = planner_gate.enabled()
+        if path == self.gate_path and gate_on:
+            return planner_gate.handle_continue(request, self.plan_path)
+        if gate_on and path in self.gated_json_paths and not planner_gate.passed(request):
+            return planner_gate.json_refusal()
+
         is_page = path == self.plan_path
         if is_page:
             if request.method in ("GET", "HEAD") and request.META.get("QUERY_STRING"):
@@ -219,6 +232,13 @@ class PlannerGuardMiddleware:
                     # 302 during the hotfix so a mistake isn't cached by browsers.
                     query = encode_query(pairs)
                     return HttpResponseRedirect(self.plan_path + ("?" + query if query else ""))
+                # Before the rate limit: the shell costs no database work.
+                if gate_on and not planner_gate.passed(request):
+                    return planner_gate.shell(request, self.plan_path)
+            if gate_on and request.method in ("GET", "HEAD"):
+                # base.html sets (or refreshes) the gate cookie on every planner
+                # page, so the page's own /plan/build/ calls always carry it.
+                request.sog_gate_cookie = planner_gate.cookie_string(request, self.plan_path)
             request.sog_robots_noindex = bool(request.META.get("QUERY_STRING"))
             # base.html's menus and footer links may come from cache on this
             # page (signed-out visitors only): core/templatetags/chrome_cache.py.

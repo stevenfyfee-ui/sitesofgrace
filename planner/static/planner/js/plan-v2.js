@@ -79,11 +79,13 @@
     return fetch(buildUrl + '?' + q, { headers: { Accept: 'application/json' }, signal: pending && pending.signal })
       .then(function (r) {
         if (r.status === 429) { toast('Too many changes at once. Try again in a minute.'); throw new Error('rate'); }
+        // core/planner_gate.py: no gate cookie (expired, or the browser changed). The full page sets it again.
+        if (r.status === 403) { window.location.href = pageUrl + '?' + q; throw new Error('gate'); }
         if (!r.ok) throw new Error(r.status);
         return r.json();
       })
       .then(apply)
-      .catch(function (e) { if (e && e.name !== 'AbortError' && e.message !== 'rate') toast('Something went wrong. Reload the page to try again.'); })
+      .catch(function (e) { if (e && e.name !== 'AbortError' && e.message !== 'rate' && e.message !== 'gate') toast('Something went wrong. Reload the page to try again.'); })
       .then(function () { root.removeAttribute('aria-busy'); });
   }
 
