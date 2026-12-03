@@ -90,7 +90,7 @@
           {% endfor %}
         </dl>
         <div class="v2-glance-actions">
-          <a class="btn btn-gold" href="/plan/?site={{ page.slug }}">Add to a trip plan</a>
+          <a class="btn btn-gold" href="/plan/?site={{ page.slug }}" rel="nofollow">Add to a trip plan</a>
           {% journey_buttons page only="visited" %}
           {% if page.latitude is not None and page.longitude is not None and map_page %}
             <a class="v2-arrow-link" href="{% pageurl map_page %}?site={{ page.slug }}">See it on the interactive map</a>

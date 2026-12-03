@@ -42,7 +42,7 @@
         <a class="catalog-saint-link" href="{% pageurl page.associated_saint %}">{{ page.associated_saint.title }} →</a>
       {% endif %}
       {% journey_buttons page %}
-      <a class="site-plan-link" href="/plan/?site={{ page.slug }}">Plan a trip here</a>
+      <a class="site-plan-link" href="/plan/?site={{ page.slug }}" rel="nofollow">Plan a trip here</a>
       {% include "catalog/includes/_trail_band.html" %}
     </div>
   </header>

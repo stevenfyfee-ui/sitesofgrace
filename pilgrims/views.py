@@ -48,25 +48,13 @@ PROFILE_SITE_TILE_RENDITION = "fill-640x480"  # 4:3, matches the tile's aspect-r
 
 
 def _client_ip(request):
-    """The real client IP — trusting exactly settings.TRUSTED_PROXY_COUNT
-    hops of X-Forwarded-For, counted from the RIGHT, never the left.
+    """The real client IP. One implementation for the whole site: see
+    core/client_ip.py (do-connecting-ip, then X-Forwarded-For counted
+    TRUSTED_PROXY_COUNT hops from the RIGHT, never the left, then
+    REMOTE_ADDR)."""
+    from core.client_ip import client_ip
 
-    X-Forwarded-For is a client-suppliable header that each proxy hop
-    APPENDS to (never replaces) as it forwards the request. A client that
-    sends `X-Forwarded-For: 1.2.3.4` gets that value echoed straight back
-    as the leftmost entry once App Platform's edge proxy appends the real
-    address after it — `split(",")[0]` would trust the attacker completely.
-    The trustworthy entries are the last TRUSTED_PROXY_COUNT of them, added
-    by infrastructure we actually control.
-    """
-    trusted_count = settings.TRUSTED_PROXY_COUNT
-    if trusted_count > 0:
-        forwarded = request.META.get("HTTP_X_FORWARDED_FOR")
-        if forwarded:
-            hops = [hop.strip() for hop in forwarded.split(",") if hop.strip()]
-            if len(hops) >= trusted_count:
-                return hops[-trusted_count]
-    return request.META.get("REMOTE_ADDR", "")
+    return client_ip(request)
 
 
 def _ip_hash(request):

@@ -575,11 +575,21 @@ class PolicyFixTests(TestCase):
                 with self.subTest(str(path)):
                     self.assertTrue((path.parent / name).exists(), f"{path.name} -> {name}")
 
-    def test_gunicorn_access_log_has_no_query_strings(self):
+    def test_gunicorn_access_log_has_no_raw_query_strings(self):
+        # Query strings can carry a Stripe Checkout session id or a search
+        # term. The access log format lives in gunicorn.conf.py and may show
+        # them only through %(Q)s (core/access_log.py: full under /plan/ with
+        # trip/saved/Stripe ids redacted, a length elsewhere); never the raw
+        # request line %(r)s, the raw query %(q)s, or the Referer %(f)s.
+        conf = (settings.BASE_DIR / "gunicorn.conf.py").read_text(encoding="utf-8")
+        fmt = conf[conf.index("access_log_format = ("):conf.index("class QueryRedactingLogger")]
+        self.assertIn("%(U)s%(Q)s", fmt)
+        for raw in ("%(r)s", "%(q)s", "%(f)s"):
+            self.assertNotIn(raw, fmt)
+        self.assertIn("logger_class = QueryRedactingLogger", conf)
+
+    def test_dockerfile_launches_gunicorn_from_its_config_file_only(self):
+        # CLI flags override gunicorn.conf.py, so the CMD must carry none.
         dockerfile = (settings.BASE_DIR / "Dockerfile").read_text(encoding="utf-8")
-        cmd = dockerfile[dockerfile.index('CMD ["gunicorn"'):]
-        self.assertIn("--access-logformat", cmd)
-        self.assertIn("%(U)s", cmd)
-        self.assertNotIn("%(r)s", cmd)
-        self.assertNotIn("%(q)s", cmd)
-        self.assertNotIn("%(f)s", cmd)
+        cmd = dockerfile[dockerfile.index('CMD ["gunicorn"'):].splitlines()[0]
+        self.assertEqual(cmd, 'CMD ["gunicorn", "-c", "gunicorn.conf.py", "sitesofgrace.wsgi:application"]')
