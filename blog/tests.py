@@ -224,7 +224,7 @@ class IndexListingTests(BlogFixtureMixin, WagtailPageTestCase):
         # No feature image: the cards get the gradient stand-in, never an <img>.
         self.assertContains(self.client.get("/blog/"), 'class="blog-photo"', count=2)
         post_page = self.client.get(post.url)
-        self.assertContains(post_page, '"@type": "BlogPosting"')
+        self.assertContains(post_page, '"@type":"BlogPosting"')
         self.assertContains(post_page, '<meta property="og:type" content="article">')
         self.assertContains(post_page, '<meta name="description" content="About Plain post.">')
 

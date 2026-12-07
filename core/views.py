@@ -31,7 +31,7 @@ def robots_txt(request):
         # crawlers at the canonical https://sitesofgrace.com/sitemap.xml.
         site = Site.find_for_request(request)
         root = site.root_url if site else request.build_absolute_uri("/").rstrip("/")
-        content = "User-agent: *\nAllow: /\n" + ROBOTS_RULES + f"\nSitemap: {root}/sitemap.xml\n"
+        content = ROBOTS_HEADER + "User-agent: *\nAllow: /\n" + ROBOTS_RULES + f"\nSitemap: {root}/sitemap.xml\n"
     return HttpResponse(content, content_type="text/plain")
 
 
@@ -42,6 +42,13 @@ def robots_txt(request):
 # X-Robots-Tag: noindex via NoindexMiddleware, and a crawler blocked here
 # never fetches them to see it), and the map's sacred-sites.json and
 # pilgrimage-trails.json (a search engine rendering the map page needs them).
+# /admin/ is disallowed (nothing there for crawlers). No AI or search crawler
+# is singled out or blocked: being found and cited by search engines and AI
+# assistants is the point (docs/seo/README.md).
+ROBOTS_HEADER = (
+    "# Sites of Grace welcomes search engines and AI assistants: no crawler is blocked.\n"
+    "# A plain-language guide to the site for AI tools: /llms.txt\n"
+)
 ROBOTS_RULES = (
     "Allow: /plan/$\n"
     "Disallow: /plan/\n"
@@ -49,6 +56,7 @@ ROBOTS_RULES = (
     "Disallow: /go/\n"
     "Disallow: /journey/\n"
     "Disallow: /passport/\n"
+    "Disallow: /admin/\n"
 )
 
 

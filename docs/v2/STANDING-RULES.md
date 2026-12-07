@@ -26,8 +26,10 @@
    endings. Keyboard access and visible focus for every new control. Pages work without JavaScript.
 9. Commercial links. Any affiliate or partner link gets rel="sponsored nofollow noopener" and a
    disclosure sentence right next to it, linking to an Affiliate Disclosure page if one is live.
-10. Privacy. No third-party analytics, geocoders or Google Places. No visitor IPs stored. No production
-    data copied to the laptop.
+10. Privacy. No third-party analytics, except GA4 under the conditions in docs/seo/README.md: gated by
+    GA_MEASUREMENT_ID, never on /future-saints/, /accounts/, /admin/ or private /pilgrims/ pages, never
+    for staff or visitors sending GPC, Google signals and ad personalization off. No geocoders or Google
+    Places. No visitor IPs stored. No production data copied to the laptop.
 11. Tests. Each phase adds tests. Before every STOP run: manage.py check, makemigrations --check, the
     phase's app tests, then the full suite. Report counts.
 12. Every phase ends with a STOP: collectstatic, runserver, `v2_dev_sample`, SOG_V2_ENABLED=on locally,

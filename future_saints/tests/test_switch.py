@@ -80,7 +80,8 @@ class GateTests(FutureSaintsTestCase):
             self.assertIn("private", response["Cache-Control"])
         with FS_ON:
             response = self.get("/future-saints/")
-            self.assertNotContains(response, 'name="robots"')
+            self.assertContains(response, '<meta name="robots" content="index, follow, max-image-preview:large">')
+            self.assertNotContains(response, 'noindex')
             self.assertFalse(response.has_header("X-Robots-Tag"))
 
     def test_sitemap_until_on(self):

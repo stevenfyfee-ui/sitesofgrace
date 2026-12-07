@@ -149,7 +149,8 @@ class SupportPageRenderTests(SupportTestCase):
         self.assertIn("data-support-form", content)
         self.assertNotIn('href="#"', content)
         self.assertNotIn("Photo:", content)
-        self.assertNotIn('name="robots"', content)
+        self.assertIn('<meta name="robots" content="index, follow, max-image-preview:large">', content)
+        self.assertNotIn('noindex', content)
 
     def test_empty_optional_fields_leave_no_wrappers(self):
         for field in (
@@ -385,7 +386,8 @@ class SupportThanksTests(SupportTestCase):
         self.assertNotContains(response, "data-support-thanks")
         self.assertContains(response, "data-support-form")
         self.assertNotContains(response, 'role="alert"')
-        self.assertNotContains(response, 'name="robots"')
+        self.assertContains(response, '<meta name="robots" content="index, follow, max-image-preview:large">')
+        self.assertNotContains(response, 'noindex')
 
     @mock.patch(RETRIEVE)
     def test_bad_ids_never_reach_stripe(self, retrieve):

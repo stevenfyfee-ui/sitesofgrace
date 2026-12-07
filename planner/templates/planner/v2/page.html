@@ -9,7 +9,7 @@
 {% endcomment %}
 
 {% block title %}Build your pilgrimage{% endblock %}
-{% block extra_head %}<link rel="canonical" href="{{ page.full_url }}">{% endblock %}
+{# Canonical (always /plan/) comes from {% seo_head %}: the query string is dropped. #}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'catalog/css/site-v2.css' %}"><link rel="stylesheet" href="{% static 'planner/css/plan-v2.css' %}">{% endblock %}
 {% block body_class %}pv2-body{% endblock %}
 

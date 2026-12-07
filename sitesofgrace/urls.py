@@ -1,5 +1,5 @@
 from django.conf import settings
-from django.urls import include, path
+from django.urls import include, path, re_path
 from django.contrib import admin
 
 from wagtail.admin import urls as wagtailadmin_urls
@@ -8,7 +8,9 @@ from wagtail.contrib.sitemaps.views import sitemap
 from wagtail.documents import urls as wagtaildocs_urls
 
 from catalog import views as catalog_views
+from core import discovery as core_discovery
 from core import views as core_views
+from core.sitemaps import SeoSitemap
 from pilgrims import views as pilgrims_views
 from planner import views as planner_views
 from search import views as search_views
@@ -17,7 +19,11 @@ from store import views as store_views
 urlpatterns = [
     path(settings.HEALTH_CHECK_PATH.lstrip("/"), core_views.health, name="health"),
     path("robots.txt", core_views.robots_txt, name="robots_txt"),
-    path("sitemap.xml", sitemap, name="sitemap"),
+    path("sitemap.xml", sitemap, {"sitemaps": {"wagtail": SeoSitemap}, "template_name": "seo/sitemap.xml"},
+         name="sitemap"),
+    path("llms.txt", core_discovery.llms_txt, name="llms_txt"),
+    # IndexNow key file: 404 unless the path is exactly INDEXNOW_KEY.
+    re_path(r"^(?P<key>[A-Za-z0-9-]{8,128})\.txt$", core_discovery.indexnow_key_file, name="indexnow_key"),
     path("django-admin/", admin.site.urls),
     path("admin/", include(wagtailadmin_urls)),
     path("documents/", include(wagtaildocs_urls)),

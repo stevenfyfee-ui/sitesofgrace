@@ -117,7 +117,8 @@ class GateTests(LearningTestCase):
             with FS_ON:
                 response = self.get(page.url)
                 self.assertEqual(response.status_code, 200, kind)
-                self.assertNotContains(response, 'name="robots"')
+                self.assertContains(response, '<meta name="robots" content="index, follow, max-image-preview:large">')
+                self.assertNotContains(response, 'noindex')
 
     def test_no_cookies_banned_strings_or_travel_fields(self):
         with FS_ON:

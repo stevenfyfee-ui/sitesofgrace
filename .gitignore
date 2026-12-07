@@ -55,3 +55,7 @@ docker/dev-certs/
 # v2 go-live: production report output and the local run log (never committed)
 docs/v2/reports/
 docs/v2/GO-LIVE-LOG.md
+
+# SEO before/after screenshots (tools/ screenshots, docs/seo/README.md)
+docs/seo/baseline/
+docs/seo/after/

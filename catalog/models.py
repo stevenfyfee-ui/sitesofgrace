@@ -1047,6 +1047,7 @@ class SacredSitePage(RoutablePageMixin, Page):
         return render(request, "catalog/sacred_site_gallery.html", {
             "page": self,
             "site_page": self,
+            "seo_view": "gallery",  # core/seo.py: ImageGallery JSON-LD, noindex while empty
             "photos_page": photos_page,
             "total_count": paginator.count,
             "report_reason_choices": PhotoReport.REASON_CHOICES,
