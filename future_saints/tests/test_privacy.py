@@ -2,6 +2,8 @@
 newsletter or donation anything in Future Saints HTML."""
 import re
 
+from wagtail.models import Site
+
 from .base import FS_ON, FS_STAFF, FutureSaintsTestCase
 
 BANNED = (
@@ -35,6 +37,8 @@ class BoundaryTests(FutureSaintsTestCase):
         for url, who, html in self.rendered():
             hosts = set(re.findall(r'(?:src|href|action)="(?:https?:)?//([^/"]+)', html))
             hosts -= {"www.w3.org"}
+            # The site's own absolute URLs (canonical, og:url) are first-party.
+            hosts -= set(Site.objects.values_list("hostname", flat=True))
             self.assertEqual(hosts, set(), f"{url} ({who})")
             self.assertNotIn("<iframe", html)
 

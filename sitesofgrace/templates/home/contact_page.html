@@ -3,13 +3,8 @@
 
 {% block body_class %}contact{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'css/contact.css' %}">{% endblock %}
-{% block extra_head %}
-{% if contact_thanks is not None %}<meta name="robots" content="noindex">{% endif %}
-{% if page.hero_image %}
-  {% image page.hero_image fill-1200x630 format-webp as og_img %}
-  <meta property="og:image" content="{{ og_img.url }}">
-{% endif %}
-{% endblock %}
+{# og:image (from hero_image) comes from {% seo_head %} in base.html; the thank-you state is noindex. #}
+{% block robots %}{% if contact_thanks is not None %}noindex{% endif %}{% endblock %}
 
 {% block content %}
 

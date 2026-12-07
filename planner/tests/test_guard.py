@@ -182,7 +182,9 @@ class NoindexTests(GuardTestCase):
                 response = self.get("/plan/")
                 self.assertEqual(response.status_code, 200)
                 self.assertNotIn("X-Robots-Tag", response)
-                self.assertNotContains(response, 'name="robots"')
+                # Indexable: the SEO head's default robots line, never noindex.
+                self.assertContains(response, '<meta name="robots" content="index, follow, max-image-preview:large">')
+                self.assertNotContains(response, 'noindex')
 
     @override_settings(SOG_PLANNER_V2="on")
     def test_state_changing_links_are_nofollow(self):

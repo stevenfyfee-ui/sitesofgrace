@@ -1,0 +1,21 @@
+{% comment %}
+  SEO head tags, built by core/seo.py via {% seo_head %}. Nothing here renders on the page.
+{% endcomment %}<title>{{ title }}</title>
+  <meta name="description" content="{{ description }}">
+  <meta name="robots" content="{{ robots }}">{% if canonical %}
+  <link rel="canonical" href="{{ canonical }}">{% endif %}
+  <meta property="og:site_name" content="Sites of Grace">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:type" content="{{ og_type }}">
+  <meta property="og:title" content="{{ og_title }}">
+  <meta property="og:description" content="{{ description }}">
+  <meta property="og:url" content="{{ og_url }}">{% if og_image %}
+  <meta property="og:image" content="{{ og_image.0 }}">
+  <meta property="og:image:width" content="{{ og_image.1 }}">
+  <meta property="og:image:height" content="{{ og_image.2 }}">{% if og_image.3 %}
+  <meta property="og:image:alt" content="{{ og_image.3 }}">{% endif %}{% endif %}{% if published %}
+  <meta property="article:published_time" content="{{ published }}">{% endif %}
+  <meta name="twitter:card" content="{% if og_image %}summary_large_image{% else %}summary{% endif %}">{% if verification.0 %}
+  <meta name="google-site-verification" content="{{ verification.0 }}">{% endif %}{% if verification.1 %}
+  <meta name="msvalidate.01" content="{{ verification.1 }}">{% endif %}{% if jsonld %}
+  <script type="application/ld+json">{{ jsonld }}</script>{% endif %}

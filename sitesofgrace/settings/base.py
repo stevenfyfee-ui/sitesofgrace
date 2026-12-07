@@ -342,6 +342,15 @@ SOG_PLANNER_V2 = os.environ.get("SOG_PLANNER_V2", "off").strip().lower()
 # {% future_saints_enabled %}. With "off", every /future-saints/ URL is a 404.
 SOG_FUTURE_SAINTS = os.environ.get("SOG_FUTURE_SAINTS", "off").strip().lower()
 
+# Search and AI discovery (docs/seo/README.md). All off unless set.
+# INDEXNOW_KEY: 8-128 letters, digits or dashes; served at /<key>.txt and used
+# to notify IndexNow (Bing, which feeds ChatGPT search and Copilot) on publish.
+INDEXNOW_KEY = os.environ.get("INDEXNOW_KEY", "").strip()
+# GA_MEASUREMENT_ID: "G-XXXXXXX". GA4 loads only under the conditions in
+# core/analytics.py (production host, not staff, never Future Saints, no GPC).
+GA_MEASUREMENT_ID = os.environ.get("GA_MEASUREMENT_ID", "").strip()
+GA_PRODUCTION_HOSTS = ("sitesofgrace.com", "www.sitesofgrace.com")
+
 USE_I18N = True
 
 USE_TZ = True

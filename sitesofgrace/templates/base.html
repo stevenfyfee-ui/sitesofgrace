@@ -1,12 +1,11 @@
-{% load static wagtailcore_tags wagtailimages_tags menu_tags pilgrim_tags support_tags legal_tags chrome_cache %}
+{% load static wagtailcore_tags wagtailimages_tags menu_tags pilgrim_tags support_tags legal_tags chrome_cache seo_tags %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}{% if page.seo_title %}{{ page.seo_title }}{% else %}{{ page.title }}{% endif %}{% endblock %}{% block title_suffix %} — Sites of Grace{% endblock %}</title>
-  <meta name="description" content="{% block meta_description %}{{ page.search_description }}{% endblock %}">{% if request.sog_robots_noindex %}
-  <meta name="robots" content="noindex, nofollow">{% endif %}
+  {# Title, description, robots, canonical, Open Graph and JSON-LD: core/seo.py. Child templates may override the three blocks. #}
+  {% seo_head %}{% block title %}{% endblock %}{% seo_part %}{% block meta_description %}{% endblock %}{% seo_part %}{% block robots %}{% endblock %}{% endseo_head %}
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -204,5 +203,7 @@
   <script src="{% static 'js/search.js' %}"></script>
   {% if request.user.is_authenticated %}<script src="{% static 'js/account-menu.js' %}" defer></script>{% endif %}
   {% block extra_js %}{% endblock %}
+  {# GA4: renders only under core/analytics.py's conditions (off unless GA_MEASUREMENT_ID is set). #}
+  {% ga_snippet %}
 </body>
 </html>

@@ -6,31 +6,11 @@
 {% block meta_description %}Photos of {{ site_page.title }} shared by pilgrims who have visited.{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'catalog/css/catalog.css' %}"><link rel="stylesheet" href="{% static 'css/pilgrims.css' %}">{% endblock %}
 
-{% block extra_head %}
-<meta property="og:type" content="website">
-<meta property="og:title" content="Pilgrim Photos — {{ site_page.title }}">
-<meta property="og:description" content="Photos of {{ site_page.title }} shared by pilgrims who have visited.">
-{% if photos_page.object_list.0 %}<meta property="og:image" content="{{ photos_page.object_list.0.public_large.url }}">{% endif %}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "ImageGallery",
-  "name": "Pilgrim Photos — {{ site_page.title|escapejs }}",
-  "associatedMedia": [
-    {% for photo in photos_page %}
-    {
-      "@type": "ImageObject",
-      "contentUrl": "{{ photo.public_large.url|escapejs }}",
-      "thumbnailUrl": "{{ photo.public_thumb.url|escapejs }}",
-      "caption": "{{ photo.caption|escapejs }}",
-      "creditText": "{{ photo.public_credit_label|escapejs }}",
-      "uploadDate": "{{ photo.public_shared_at|date:'c' }}"
-    }{% if not forloop.last %},{% endif %}
-    {% endfor %}
-  ]
-}
-</script>
-{% endblock %}
+{% comment %}
+  Open Graph and the ImageGallery JSON-LD come from {% seo_head %} (core/seo.py, seo_view "gallery").
+  A gallery with no approved photos is noindex; it becomes indexable by itself once one is approved.
+{% endcomment %}
+{% block robots %}{% if not total_count %}noindex, follow{% endif %}{% endblock %}
 
 {% block content %}
 <div class="container">

@@ -8,7 +8,8 @@
 {% endcomment %}
 
 {% block title %}{{ trip.title }} · shared pilgrimage plan{% endblock %}
-{% block extra_head %}<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="same-origin">{% endblock %}
+{% block robots %}noindex, nofollow{% endblock %}
+{% block extra_head %}<meta name="referrer" content="same-origin">{% endblock %}
 {% block extra_css %}<link rel="stylesheet" href="{% static 'catalog/css/site-v2.css' %}"><link rel="stylesheet" href="{% static 'planner/css/plan-v2.css' %}">{% endblock %}
 
 {% block content %}

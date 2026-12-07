@@ -235,7 +235,9 @@ class PageTests(WorldTestCase):
             self.assertEqual(response.status_code, 200)
             self.assertContains(response, '<meta name="robots" content="noindex,nofollow">')
         with FS_ON:
-            self.assertNotContains(self.get(self.world.url), 'name="robots"')
+            response = self.get(self.world.url)
+            self.assertContains(response, '<meta name="robots" content="index, follow, max-image-preview:large">')
+            self.assertNotContains(response, 'noindex')
 
     def test_filters_story_card_and_list(self):
         html = self.map_html()
