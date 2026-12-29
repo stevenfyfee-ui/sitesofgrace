@@ -25,9 +25,16 @@ short-lived signed cookie that only a browser running JavaScript gets:
   routes, every other page, static files, /health/) passes straight
   through untouched.
 
-The cookie is HMAC(SECRET_KEY, UTC date); today's and yesterday's values
-are accepted, so it rotates daily and can't be hard-coded into a bot for
-long. It is not a secret from a visitor and doesn't need to be.
+The cookie is HMAC(SECRET_KEY, UTC date, client network); today's and
+yesterday's values are accepted, so it rotates daily. The client network is
+the visitor's IPv4 /24 or IPv6 /48 (from the same header core.client_ip
+trusts), so one cookie can't be harvested once and shared across a bot's
+proxy pool, which is what happened on 2026-12-28 after the first version
+shipped. A real visitor whose network changes sees one more instant reload.
+It is not a secret from a visitor and doesn't need to be.
+
+/plan (no trailing slash) with a query string is gated too: Django's 301 to
+/plan/ was costing 0.3-3.5 s under load.
 
 Turn it off with PLAN_GATE=off on the web component (no code change). It is
 off by default under DEBUG; set PLAN_GATE=on to try it locally.
@@ -35,6 +42,7 @@ Once a minute per worker it logs how many requests it turned away.
 """
 import hashlib
 import hmac
+import ipaddress
 import logging
 import os
 import threading
@@ -70,36 +78,57 @@ location.replace(location.href);
 """
 
 
+def _network(ip):
+    """The /24 (IPv4) or /48 (IPv6) holding ip, as text; "" if ip isn't one."""
+    try:
+        addr = ipaddress.ip_address((ip or "").strip())
+    except ValueError:
+        return ""
+    if getattr(addr, "ipv4_mapped", None):
+        addr = addr.ipv4_mapped
+    prefix = 24 if addr.version == 4 else 48
+    return str(ipaddress.ip_network(f"{addr}/{prefix}", strict=False))
+
+
 def _day(offset=0):
     return (datetime.now(timezone.utc) - timedelta(days=offset)).strftime("%Y%m%d")
 
 
 class PlanGate:
-    GATED_WITH_QUERY = ("/plan/",)
+    GATED_WITH_QUERY = ("/plan/", "/plan")
     PLAN_JSON = ("/plan/build/", "/plan/search/")
 
-    def __init__(self, app, secret, enabled=True):
+    def __init__(self, app, secret, enabled=True, ip_header="HTTP_DO_CONNECTING_IP", trusted_proxy_count=2):
         self.app = app
         self.secret = secret.encode() if isinstance(secret, str) else secret
         self.enabled = enabled
-        self._pages = {}  # day -> (token, html bytes)
+        self.ip_header = ip_header
+        self.trusted_proxy_count = trusted_proxy_count
         self._lock = threading.Lock()
         self._turned_away = 0
         self._window_start = time.monotonic()
 
     # -- tokens -----------------------------------------------------------
-    def token(self, day):
-        return hmac.new(self.secret, b"sog-plan-gate:" + day.encode(), hashlib.sha256).hexdigest()[:24]
+    def token(self, day, network=""):
+        msg = b"sog-plan-gate:" + day.encode() + b":" + network.encode()
+        return hmac.new(self.secret, msg, hashlib.sha256).hexdigest()[:24]
 
-    def _page(self, day):
-        cached = self._pages.get(day)
-        if cached is None:
-            tok = self.token(day)
-            body = PAGE.format(name=COOKIE_NAME, value=tok, max_age=COOKIE_MAX_AGE).encode()
-            cached = (tok, body)
-            with self._lock:
-                self._pages = {day: cached}  # keep only today's
-        return cached
+    def _network_for(self, environ):
+        """Same order as core.client_ip, read from the WSGI environ."""
+        if self.ip_header:
+            net = _network(environ.get(self.ip_header))
+            if net:
+                return net
+        if self.trusted_proxy_count > 0:
+            hops = [h.strip() for h in environ.get("HTTP_X_FORWARDED_FOR", "").split(",") if h.strip()]
+            if len(hops) >= self.trusted_proxy_count:
+                net = _network(hops[-self.trusted_proxy_count])
+                if net:
+                    return net
+        return _network(environ.get("REMOTE_ADDR"))
+
+    def _page(self, token):
+        return PAGE.format(name=COOKIE_NAME, value=token, max_age=COOKIE_MAX_AGE).encode()
 
     def _has_valid_cookie(self, environ):
         raw = environ.get("HTTP_COOKIE", "")
@@ -114,7 +143,8 @@ class PlanGate:
         if morsel is None:
             return False
         value = morsel.value
-        return any(hmac.compare_digest(value, self.token(_day(o))) for o in (0, 1))
+        network = self._network_for(environ)
+        return any(hmac.compare_digest(value, self.token(_day(o), network)) for o in (0, 1))
 
     # -- routing ----------------------------------------------------------
     def _guarded(self, environ):
@@ -151,7 +181,7 @@ class PlanGate:
                 ("X-Robots-Tag", "noindex, nofollow"),
             ])
             return [b""] if environ.get("REQUEST_METHOD") == "HEAD" else [body]
-        _tok, body = self._page(_day())
+        body = self._page(self.token(_day(), self._network_for(environ)))
         start_response("200 OK", [
             ("Content-Type", "text/html; charset=utf-8"),
             ("Content-Length", str(len(body))),
@@ -169,4 +199,8 @@ def wrap(application):
     # set to anything wins either way, so it can be tested locally.
     default = "off" if settings.DEBUG else "on"
     enabled = os.environ.get("PLAN_GATE", default).strip().lower() not in ("off", "0", "false", "no")
-    return PlanGate(application, settings.SECRET_KEY, enabled=enabled)
+    return PlanGate(
+        application, settings.SECRET_KEY, enabled=enabled,
+        ip_header=getattr(settings, "CLIENT_IP_HEADER", "HTTP_DO_CONNECTING_IP"),
+        trusted_proxy_count=getattr(settings, "TRUSTED_PROXY_COUNT", 2),
+    )
