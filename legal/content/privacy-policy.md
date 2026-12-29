@@ -35,6 +35,7 @@ Your saved trips are private. Only you can see them, unless you turn on a share 
 We share personal information only with companies that help us run the site, and only as much as each one needs:
 
 - **DigitalOcean** hosts the website, its database, and uploaded photos, in the United States.
+- **Cloudflare** sits in front of the website to protect it from abusive automated traffic. Your visit passes through Cloudflare, so it receives your IP address and basic details of each request. It may set a security cookie and may briefly show a verification check before a page loads.
 - **Resend** sends account, password-reset, and site emails.
 - **Stripe** processes support payments on its own checkout and customer-portal pages.
 - **Google Fonts** supplies the site's typefaces. Your browser connects to Google to load them, so Google receives your IP address.
