@@ -125,9 +125,15 @@ Propagation follows the NS TTL, often several hours. That's why the TTLs were lo
 7. **Spoof check**, to show why the lock matters. Run
    `curl -s -H "CF-Connecting-IP: 1.2.3.4" https://sitesofgrace-vs8f9.ondigitalocean.app/robots.txt` and
    look at its `cf=`. If it shows `1.2.3.4`, direct requests can forge the header until Stage 6.
-8. **Click through on cf-test:** home, a site page, the map (pins load), `/plan/?t=…`, sign in, and the
-   newsletter form (posts without a CSRF error). Then go to the Support page, continue to Stripe Checkout,
-   and press back: it must return to `https://sitesofgrace.com/...`. Don't complete a payment.
+8. **Click through on cf-test:** home, a site page, the map (pins load), plain `/plan/` (not `/plan/?…`; see
+   the Plan gate note below), sign in, and the newsletter form (posts without a CSRF error). Then go to the
+   Support page, continue to Stripe Checkout, and press back: it must return to `https://sitesofgrace.com/...`.
+   Don't complete a payment.
+
+**Plan gate:** on cf-test, `do-connecting-ip` is a Cloudflare edge address, not yours, and the plan gate
+(`core/plan_gate.py`) binds its cookie to that address's network. So `/plan/?…` can loop on the "One moment…"
+page. That's expected in this test. Check `/plan/?…` only after `CLIENT_IP_HEADER=HTTP_CF_CONNECTING_IP` is
+set in Stage 4.
 
 **Rollback:** delete the `cf-test` record, remove the Origin Rule if you added one, and remove
 `cf-test.sitesofgrace.com` from `CSRF_TRUSTED_ORIGINS`. The env vars and Transform Rule can stay; they're
@@ -151,8 +157,13 @@ harmless.
    - `curl -sI https://sitesofgrace.com` shows `server: cloudflare` and a `cf-ray` header.
    - `curl -sI https://www.sitesofgrace.com/x` gives a 301 to `https://sitesofgrace.com/x`.
    - Runtime logs show `cf=` with varying real visitor IPs, and 200s for normal pages.
-   - Repeat Stage 3 step 8's click-through on the real domain. Also check a password-reset email's link host.
+   - Repeat Stage 3 step 8's click-through on the real domain, this time including `/plan/?t=…`: one
+     instant "One moment…" reload, then the planner. Also check a password-reset email's link host.
    - App Platform Insights shows CPU at or below the current level.
+
+**Plan gate:** from this stage until Stage 6's origin lock, a request sent straight to the ondigitalocean.app
+origin can forge `CF-Connecting-IP`, and the plan gate and per-IP limits trust it. A bot could then reuse one
+cookie across its whole proxy pool again. Do Stages 4, 5 and 6 in one sitting.
 
 **Rollback:**
 1. Set the apex and `www` back to **DNS only**, with their original Stage 0 targets.
