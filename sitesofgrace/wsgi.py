@@ -14,3 +14,7 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "sitesofgrace.settings.dev")
 
 application = get_wsgi_application()
+
+from core.plan_gate import wrap  # noqa: E402
+
+application = wrap(application)
